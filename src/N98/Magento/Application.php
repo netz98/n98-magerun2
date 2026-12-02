@@ -64,7 +64,7 @@ class Application extends BaseApplication
     /**
      * @var string
      */
-    const APP_VERSION = '10.1.0';
+    const APP_VERSION = '10.2.0';
 
     /**
      * @var int

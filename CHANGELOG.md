@@ -1,6 +1,32 @@
 RECENT CHANGES
 ==============
 
+10.2.0 (2026-12-02)
+------------------
+
+- Add: `customer:confirm` activates pending customer accounts or resends the confirmation email with `--resend` (#522, #2198)
+- Add: `dev:class:plugin:list` lists configured plugins for a class, interface, or public method, including disabled plugins and area-specific declarations (#164, #2202)
+- Add: `dev:flush` removes integration test sandbox `var` directories, with `--force` to remove entire sandboxes (#226, #2200)
+- Add: `dev:module:preference:conflicts` reports competing DI preferences declared by enabled modules in the same scope (#84, #2201)
+- Add: `dev:module:sequence` regenerates module ordering in `app/etc/config.php` without running `setup:upgrade`, preserving the enabled and disabled states of existing modules (#483, #2195)
+- Add: `eav:attribute:create` creates user-defined attributes, and `eav:attribute-group:{create,list,view,delete}` manages attribute groups. Interactive prompts accept menu numbers, names, and autocompleted labels for missing context; list and view support structured output (#1065, #2193, #2204)
+- Add: `sys:check` reports uncacheable blocks declared in frontend default layouts for enabled modules and registered frontend themes, with file and line numbers (#493, #2203)
+- Add: `/supervised-task` and a Herdr-based developer and QA workflow for OpenCode contributors
+- Change: `config:store:get` reads effective values from Magento's merged configuration, including module XML defaults, database values, and deployment configuration. Scoped queries include inherited values, script exports use the effective listing, and the `Updated At` column is now blank (#712, #2196)
+- Fix: `config:store:get --decrypt --magerun-script` emits `config:store:set --encrypt` commands for decrypted values, preserving SQL `NULL` and literal `NULL` semantics on import (#2184, #2190)
+- Fix: CSV and TSV table exports escape embedded quotes correctly in headers and values (#2193)
+- Fix: remove redundant reflection accessibility calls that are deprecated on PHP 8.5
+- Security: update Symfony YAML and Validator to address CVE-2026-109413, CVE-2026-123792, and CVE-2026-123125
+- Security: update Twig to 3.31.1 and the development dependency Symfony Filesystem to 7.4.25 to address security advisories
+- Security: validate pull request documentation builds with read-only permissions and without repository secrets (#2193)
+- Test: add PHPUnit and BATS coverage for the new commands and configuration, reflection, and table export changes; add Mage-OS 3.6.0 on PHP 8.4 and 8.5 to the CI matrix
+- Docs: document the new commands, effective store configuration, local DDEV workflow, and supervised OpenCode development
+- Chore: default DDEV to Mage-OS 3.6.0, derive project names from worktree directories, and add default and per-installation Magerun aliases
+- Chore: add grouped `just` recipes for local development and Git maintenance
+- Build: update `mcp/sdk` to 0.9.0, `laravel/prompts` to 0.3.26, `rmccue/requests` to 2.0.21, `phpstan/phpstan` to 2.3.1, and `seld/phar-utils` to 1.2.3
+- Build: align the Docusaurus and Faster toolchain on 3.10.2 and update documentation npm dependencies, including DOMPurify, `follow-redirects`, and `launch-editor`
+- Build: update the contributor, Super-Linter, and Cosign GitHub Actions
+
 10.1.0 (2026-10-07)
 -------------------
 

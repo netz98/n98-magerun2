@@ -30,6 +30,44 @@ function cleanup_files_in_magento() {
   rm -Rf "${N98_MAGERUN2_TEST_MAGENTO_ROOT:?}/$1"
 }
 
+function setup_dev_flush() {
+  local tmp="${N98_MAGERUN2_TEST_MAGENTO_ROOT%/}/dev/tests/integration/tmp"
+  # dev:flush acts on all sandboxes. Never touch an existing test sandbox.
+  if compgen -G "$tmp/sandbox-*" >/dev/null; then
+    skip 'Requires an idle integration tmp directory without existing sandboxes'
+  fi
+  flush_fixture="$tmp/sandbox-magerun-bats-$$"
+  flush_outside=$(mktemp -d)
+  mkdir -p "$flush_fixture/var/cache" "$flush_fixture/app"
+  printf keep > "$flush_fixture/app/keep"
+  printf remove > "$flush_fixture/var/cache/.hidden"
+  printf keep > "$flush_outside/keep"
+}
+
+@test "Command: dev:module:preference:conflicts all scopes" {
+  run $BIN "dev:module:preference:conflicts"
+  assert_success
+  assert_output --regexp "Potential preference conflicts|No preference conflicts found"
+}
+
+@test "Command: dev:module:preference:conflicts clean scope" {
+  run $BIN "dev:module:preference:conflicts" --area=n98_bats_empty_scope
+  assert_success
+  assert_output --partial "No preference conflicts found."
+}
+
+@test "Command: dev:module:preference:conflicts structured clean scope" {
+  run $BIN "dev:module:preference:conflicts" --area=n98_bats_empty_scope --format=json
+  assert_success
+  [ "$(printf '%s' "$output" | tr -d '[:space:]')" = "{}" ]
+}
+
+@test "Command: dev:module:preference:conflicts invalid scope" {
+  run $BIN "dev:module:preference:conflicts" --area=../outside
+  assert_failure
+  assert_output --partial "Invalid area name"
+}
+
 function extract_store_id() {
   sed -n 's/.*ID: \([0-9][0-9]*\).*/\1/p' | sed -n '$p'
 }
@@ -59,12 +97,125 @@ function github_platform_outage() {
 }
 
 teardown() {
+  if [ -n "${flush_fixture:-}" ]; then
+    rm -rf -- "$flush_fixture"
+  fi
+  if [ -n "${flush_outside:-}" ]; then
+    rm -rf -- "$flush_outside"
+  fi
+  if [ -n "${sequence_config_backup:-}" ]; then
+    cp "$sequence_config_backup" "${N98_MAGERUN2_TEST_MAGENTO_ROOT}/app/etc/config.php"
+    rm -f "$sequence_config_backup"
+  fi
+  if [ -n "${config_test_path:-}" ]; then
+    $BIN "config:store:delete" --all "$config_test_path" >/dev/null 2>&1 || true
+  fi
   if [ -n "${store_id:-}" ]; then
     $BIN "sys:store:delete" "$store_id" --force >/dev/null 2>&1 || true
   fi
   if [ -n "${admin_test_username:-}" ]; then
     $BIN "db:query" "DELETE FROM admin_user WHERE username = '${admin_test_username}'" >/dev/null 2>&1 || true
   fi
+}
+
+@test "dev:flush cleans sandbox var by default and entire sandboxes only with --force" {
+  setup_dev_flush
+  run $BIN help dev:flush
+  assert_success
+  assert_output --partial '--force'
+
+  ln -s "$flush_outside" "$flush_fixture/var/cache/link"
+  run $BIN dev:flush
+  assert_success
+  [ ! -e "$flush_fixture/var" ]
+  [ -f "$flush_fixture/app/keep" ]
+  [ -f "$flush_outside/keep" ]
+
+  run $BIN dev:flush --force
+  assert_success
+  [ ! -e "$flush_fixture" ]
+  [ -f "$flush_outside/keep" ]
+}
+
+@test "dev:flush refuses a linked var boundary without deleting external data" {
+  setup_dev_flush
+  rm -rf -- "$flush_fixture/var"
+  ln -s "$flush_outside" "$flush_fixture/var"
+  run $BIN dev:flush
+  assert_failure
+  assert_output --partial 'Refusing symbolic link'
+  [ -L "$flush_fixture/var" ]
+  [ -f "$flush_outside/keep" ]
+}
+
+@test "dev:module:sequence regenerates config without the setup Installer and is idempotent" {
+  sequence_config_backup=$(mktemp)
+  cp "${N98_MAGERUN2_TEST_MAGENTO_ROOT}/app/etc/config.php" "$sequence_config_backup"
+  run $BIN help dev:module:sequence
+  assert_success
+  assert_output --partial "without running setup:upgrade or database migrations"
+
+  php -r '$f = $argv[1]; $c = include $f; $c["modules"] = array_reverse($c["modules"], true); $c["sequence_regression"] = ["value" => "unchanged"]; file_put_contents($f, "<?php return " . var_export($c, true) . ";");' "${N98_MAGERUN2_TEST_MAGENTO_ROOT}/app/etc/config.php"
+  run $BIN dev:module:sequence
+  assert_success
+  assert_output --partial "Module sequence regenerated"
+  run php -r '$c = include $argv[1]; exit(($c["sequence_regression"] ?? null) === ["value" => "unchanged"] ? 0 : 1);' "${N98_MAGERUN2_TEST_MAGENTO_ROOT}/app/etc/config.php"
+  assert_success
+  local checksum
+  checksum=$(sha256sum "${N98_MAGERUN2_TEST_MAGENTO_ROOT}/app/etc/config.php")
+  run $BIN dev:module:sequence
+  assert_success
+  assert_output --partial "already up to date"
+  [ "$checksum" = "$(sha256sum "${N98_MAGERUN2_TEST_MAGENTO_ROOT}/app/etc/config.php")" ]
+}
+
+@test "dev:class:plugin:list is registered and handles class, method and invalid targets" {
+  run $BIN help dev:class:plugin:list
+  assert_success
+  assert_output --partial 'Class::method()'
+
+  run $BIN dev:class:plugin:list 'Magento\Catalog\Model\Product'
+  assert_success
+  assert_output --partial 'Plugins on: Magento\Catalog\Model\Product'
+  assert_output --partial 'Plugin name'
+  assert_output --partial 'Method observed'
+  assert_output --partial 'Status'
+  assert_output --partial '(global configuration)'
+
+  run $BIN dev:class:plugin:list 'Magento\Catalog\Model\Product::getName()'
+  assert_success
+  assert_output --partial 'Plugins on: Magento\Catalog\Model\Product::getName()'
+
+  run $BIN dev:class:plugin:list 'Magento\Framework\DataObject'
+  assert_success
+  assert_output --partial 'No plugins found.'
+
+  run $BIN dev:class:plugin:list 'N98\Missing\PluginSubject'
+  assert_failure
+  assert_output --partial 'Unknown class or interface'
+
+  run $BIN dev:class:plugin:list 'Magento\Catalog\Model\Product::missingMethod()'
+  assert_failure
+  assert_output --partial 'Method must exist'
+
+  run $BIN dev:class:plugin:list 'Magento\Catalog\Model\Product::getName'
+  assert_failure
+  assert_output --partial 'Expected a class name or Class::method()'
+}
+
+@test "dev:class:plugin:list selects and validates configuration areas" {
+  run $BIN dev:class:plugin:list 'Magento\Framework\App\FrontController' --area=global
+  assert_success
+  refute_output --partial 'requestPreprocessor'
+
+  run $BIN dev:class:plugin:list 'Magento\Framework\App\FrontController' --area=frontend
+  assert_success
+  assert_output --partial '(frontend configuration)'
+  assert_output --partial 'requestPreprocessor'
+
+  run $BIN dev:class:plugin:list 'Magento\Framework\App\FrontController' --area=invalid
+  assert_failure
+  assert_output --partial 'Invalid area. Expected one of:'
 }
 
 @test "Issue: 1414" {
@@ -478,6 +629,75 @@ teardown() {
   assert_output --partial "n98/magerun/example"
   assert_output --partial "defaultValue"
   assert_output --partial "myStore2value"
+}
+
+@test "Command: config:store:get includes XML defaults and trailing slash searches" {
+  run $BIN config:store:get --scope=default --format=json web/secure/
+  assert_success
+  assert_output --partial 'use_in_frontend'
+  assert_output --partial '"Updated At": ""'
+}
+
+@test "Command: config:store:get inherits scoped values and preserves wildcard searches" {
+  config_test_path="n98/magerun/issue_712_fallback"
+  run $BIN config:store:set "$config_test_path" issue712default
+  assert_success
+  run $BIN config:store:get --scope=stores --scope-id=default --magerun-script "$config_test_path"
+  assert_success
+  assert_output --partial "'issue712default'"
+  assert_output --partial '--scope=stores'
+  run $BIN config:store:get --magerun-script '%/issue_712_fallbac_'
+  assert_success
+  assert_output "config:store:set --scope-id=0 --scope=default -- '$config_test_path' 'issue712default'"
+  run $BIN config:store:get --scope=default 'n98/magerun/issue_712_missing'
+  assert_failure
+}
+
+@test "Command: config:store:get decrypted magerun script round-trips encrypted values" {
+  config_test_path="n98/magerun/issue_2184_encrypted"
+  local value="synthetic 'secret' \$; --value"
+  run $BIN config:store:set --encrypt --scope=stores --scope-id=1 -- "$config_test_path" "$value"
+  assert_success
+
+  run $BIN config:store:get --decrypt --magerun-script "$config_test_path"
+  assert_success
+  assert_output --partial "config:store:set --encrypt --scope-id=1 --scope=stores -- "
+  local script="$output"
+  run bash -c "$BIN $script"
+  assert_success
+
+  run $BIN config:store:get --magerun-script "$config_test_path"
+  assert_success
+  refute_output --partial -- "--encrypt"
+  refute_output --partial "synthetic"
+  run $BIN config:store:get --decrypt --magerun-script "$config_test_path"
+  assert_success
+  assert_output "$script"
+}
+
+@test "Command: config:store:get decrypted magerun script preserves NULL semantics" {
+  config_test_path="n98/magerun/issue_2184_null"
+  run $BIN config:store:set --encrypt --no-null "$config_test_path" NULL
+  assert_success
+  run $BIN config:store:get --decrypt --magerun-script "$config_test_path"
+  assert_success
+  assert_output "config:store:set --encrypt --no-null --scope-id=0 --scope=default -- '$config_test_path' 'NULL'"
+  run bash -c "$BIN $output"
+  assert_success
+  run $BIN config:store:get --decrypt --magerun-script "$config_test_path"
+  assert_success
+  assert_output --partial "--encrypt --no-null"
+
+  run $BIN config:store:set "$config_test_path" NULL
+  assert_success
+  run $BIN config:store:get --decrypt --magerun-script "$config_test_path"
+  assert_success
+  assert_output "config:store:set --scope-id=0 --scope=default -- '$config_test_path' NULL"
+  run bash -c "$BIN $output"
+  assert_success
+  run $BIN config:store:get --format=json "$config_test_path"
+  assert_success
+  assert_output --partial '"Value": null'
 }
 
 @test "Command: config:store:get with scope-id=1" {
@@ -1183,7 +1403,9 @@ teardown() {
 
 @test "Command: sys:check" {
   run $BIN "sys:check"
+  assert_success
   assert_output --partial "Env"
+  assert_output --partial "CACHE"
 }
 
 # ============================================

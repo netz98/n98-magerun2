@@ -37,7 +37,7 @@
         "fakerphp/faker": "~1.16",
         "laminas/laminas-filter": "^2.12",
         "laravel/prompts": "^0.3.21",
-        "mcp/sdk": "^0.8",
+        "mcp/sdk": "^0.9",
         "n98/junit-xml": "~1.0",
         "psr/container": "~1.1.2",
         "psr/log": "^2.0",
@@ -47,9 +47,9 @@
         "symfony/event-dispatcher": "^6.4",
         "symfony/finder": "^6.4",
         "symfony/process": "^6.4",
-        "symfony/validator": "^6.4",
-        "symfony/yaml": "^6.4",
-        "twig/twig": "~3.4"
+        "symfony/validator": "^6.4.50",
+        "symfony/yaml": "^6.4.50",
+        "twig/twig": "^3.31.1"
     },
     "require-dev": {
         "bamarni/symfony-console-autocomplete": "^1.2.0",

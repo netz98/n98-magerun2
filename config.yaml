@@ -106,6 +106,7 @@ commands:
     - N98\Magento\Command\Customer\CreateCommand
     - N98\Magento\Command\Customer\CreateDummyCommand
     - N98\Magento\Command\Customer\ChangePasswordCommand
+    - N98\Magento\Command\Customer\ConfirmCommand
     - N98\Magento\Command\Customer\DeleteCommand
     - N98\Magento\Command\Customer\InfoCommand
     - N98\Magento\Command\Customer\ListCommand
@@ -126,15 +127,19 @@ commands:
     - N98\Magento\Command\Design\DemoNoticeCommand
     - N98\Magento\Command\Developer\Asset\ClearCommand
     - N98\Magento\Command\Developer\ConsoleCommand
+    - N98\Magento\Command\Developer\Class\Plugin\ListCommand
     - N98\Magento\Command\Developer\Di\Preference\ListCommand
     - N98\Magento\Command\Developer\DecryptCommand
     - N98\Magento\Command\Developer\EncryptCommand
+    - N98\Magento\Command\Developer\FlushCommand
     - N98\Magento\Command\Developer\KeepCalmCommand
     - N98\Magento\Command\Developer\Log\SizeCommand
     - N98\Magento\Command\Developer\Module\CreateCommand
     - N98\Magento\Command\Developer\Module\DetectComposerDependenciesCommand
     - N98\Magento\Command\Developer\Module\ListCommand
+    - N98\Magento\Command\Developer\Module\SequenceCommand
     - N98\Magento\Command\Developer\Module\Observer\ListCommand
+    - N98\Magento\Command\Developer\Module\Preference\ConflictsCommand
     - N98\Magento\Command\Developer\Module\Routes\ListAllRoutesCommand
     - N98\Magento\Command\Developer\Report\CountCommand
     - N98\Magento\Command\Developer\SymlinksCommand
@@ -149,6 +154,11 @@ commands:
     - N98\Magento\Command\Eav\Attribute\RemoveCommand
     - N98\Magento\Command\Eav\Attribute\ListCommand
     - N98\Magento\Command\Eav\Attribute\ViewCommand
+    - N98\Magento\Command\Eav\Attribute\CreateCommand
+    - N98\Magento\Command\Eav\AttributeGroup\CreateCommand
+    - N98\Magento\Command\Eav\AttributeGroup\ListCommand
+    - N98\Magento\Command\Eav\AttributeGroup\DeleteCommand
+    - N98\Magento\Command\Eav\AttributeGroup\ViewCommand
     - N98\Magento\Command\FastDiCompile\DownloadBinaryCommand
     - N98\Magento\Command\FastDiCompile\InstallCommand
     - N98\Magento\Command\Generation\FlushCommand
@@ -257,7 +267,7 @@ commands:
 
       - id: read-only
         description: Mostly read-only inspection commands
-        commands: "@cron cache:list config:env:show config:store:get customer:info customer:list db:info db:status db:variables dev:log:size dev:module:list dev:module:observer:list dev:report:count dev:theme:list eav:attribute:list eav:attribute:view indexer:list integration:list integration:show magerun:config:info route:list script:repo:list search:engine:list sys:check sys:info sys:store:list sys:url:list sys:website:list"
+        commands: "@cron cache:list config:env:show config:store:get customer:info customer:list db:info db:status db:variables dev:log:size dev:module:list dev:module:observer:list dev:report:count dev:theme:list eav:attribute:list eav:attribute:view eav:attribute-group:list eav:attribute-group:view indexer:list integration:list integration:show magerun:config:info route:list script:repo:list search:engine:list sys:check sys:info sys:store:list sys:url:list sys:website:list"
 
       - id: repo
         description: Script repository commands
@@ -265,7 +275,7 @@ commands:
 
       - id: unsafe
         description: Commands that can mutate or delete data
-        commands: "admin:* cache:clean cache:disable cache:enable cache:flush cache:remove:id cms:block:toggle config:env:create config:env:delete config:env:set config:store:delete config:store:set customer:add-address customer:change-password customer:create customer:create:dummy customer:delete db:* dev:* eav:attribute:remove generation:flush indexer:trigger:recreate integration:create integration:delete install media:dump sales:sequence:* script script:repo:run sys:cron:kill sys:cron:run sys:cron:schedule sys:maintenance sys:setup:* sys:store:create sys:store:delete sys:store-group:create sys:store-group:delete sys:url:regenerate sys:website:create sys:website:delete"
+        commands: "admin:* cache:clean cache:disable cache:enable cache:flush cache:remove:id cms:block:toggle config:env:create config:env:delete config:env:set config:store:delete config:store:set customer:add-address customer:change-password customer:confirm customer:create customer:create:dummy customer:delete db:* dev:* eav:attribute:create eav:attribute:remove eav:attribute-group:create eav:attribute-group:delete generation:flush indexer:trigger:recreate integration:create integration:delete install media:dump sales:sequence:* script script:repo:run sys:cron:kill sys:cron:run sys:cron:schedule sys:maintenance sys:setup:* sys:store:create sys:store:delete sys:store-group:create sys:store-group:delete sys:url:regenerate sys:website:create sys:website:delete"
 
       - id: system
         description: System commands
@@ -519,6 +529,8 @@ commands:
 
   N98\Magento\Command\System\CheckCommand:
     checks:
+      cache:
+        - N98\Magento\Command\System\Check\Cache\DefaultLayoutCheck
       settings:
         - N98\Magento\Command\System\Check\Settings\SecureBaseUrlCheck
         - N98\Magento\Command\System\Check\Settings\UnsecureBaseUrlCheck
