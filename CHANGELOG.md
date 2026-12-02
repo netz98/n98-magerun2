@@ -16,7 +16,8 @@ RECENT CHANGES
 - Fix: `config:store:get --decrypt --magerun-script` emits `config:store:set --encrypt` commands for decrypted values, preserving SQL `NULL` and literal `NULL` semantics on import (#2184, #2190)
 - Fix: CSV and TSV table exports escape embedded quotes correctly in headers and values (#2193)
 - Fix: remove redundant reflection accessibility calls that are deprecated on PHP 8.5
-- Security: require `symfony/yaml` 6.4.45 or newer to address CVE-2026-109413
+- Security: update Symfony YAML and Validator to address CVE-2026-109413, CVE-2026-123792, and CVE-2026-123125
+- Security: update Twig to 3.31.1 and the development dependency Symfony Filesystem to 7.4.25 to address security advisories
 - Security: validate pull request documentation builds with read-only permissions and without repository secrets (#2193)
 - Test: add PHPUnit and BATS coverage for the new commands and configuration, reflection, and table export changes; add Mage-OS 3.6.0 on PHP 8.4 and 8.5 to the CI matrix
 - Docs: document the new commands, effective store configuration, local DDEV workflow, and supervised OpenCode development
