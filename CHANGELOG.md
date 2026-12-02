@@ -1,8 +1,8 @@
 RECENT CHANGES
 ==============
 
-10.2.0 (not released)
----------------------
+10.2.0 (2026-12-02)
+------------------
 
 - Add: `customer:confirm` activates pending customer accounts or resends the confirmation email with `--resend` (#522, #2198)
 - Add: `dev:class:plugin:list` lists configured plugins for a class, interface, or public method, including disabled plugins and area-specific declarations (#164, #2202)
