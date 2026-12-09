@@ -232,8 +232,10 @@ class InfoCommand extends AbstractMagentoCommand
             'hyva-themes/magento2-theme-module' => 'Hyva Theme Module',
         ];
 
+        $installedPackageNames = ProjectComposer::getInstalledPackageNames($installedPackages);
+
         foreach ($packagesToCheck as $packageToCheck => $label) {
-            $isStandardPackage = isset($installedPackages[$packageToCheck]) ? 'installed' : 'not installed';
+            $isStandardPackage = isset($installedPackageNames[$packageToCheck]) ? 'installed' : 'not installed';
             $this->infos[$label] = $isStandardPackage;
         }
     }
