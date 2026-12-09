@@ -87,6 +87,37 @@ class ProjectComposer
     }
 
     /**
+     * Returns the names of the given packages and of the packages they replace.
+     *
+     * Distributions such as Mage-OS publish Magento packages under their own vendor name and list the
+     * original name in "replace", e.g. "mage-os/module-inventory" replaces "magento/module-inventory".
+     * Like Composer, treat a replaced package as installed.
+     *
+     * @param array $packages packages keyed by name, as returned by getComposerLockPackages()
+     * @return array<string, string> installed package name => name of the package that provides it
+     */
+    public static function getInstalledPackageNames(array $packages): array
+    {
+        $names = [];
+
+        foreach ($packages as $packageName => $package) {
+            $names[$packageName] = $packageName;
+        }
+
+        foreach ($packages as $packageName => $package) {
+            if (!isset($package['replace']) || !is_array($package['replace'])) {
+                continue;
+            }
+
+            foreach (array_keys($package['replace']) as $replacedName) {
+                $names[$replacedName] ??= $packageName;
+            }
+        }
+
+        return $names;
+    }
+
+    /**
      * @return string
      */
     private function getComposerLockPath(): string
