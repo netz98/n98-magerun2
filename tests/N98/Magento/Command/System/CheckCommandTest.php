@@ -21,4 +21,13 @@ class CheckCommandTest extends TestCase
         $this->assertDisplayContains('sys:check', 'CACHE');
         $this->assertExecute('sys:check');
     }
+
+    /**
+     * Magento 2.4.9 and 2.4.8-p5 no longer write the deprecated "SET NAMES utf8;" init statement,
+     * so env.php has no initStatements key.
+     */
+    public function testInitStatementsKeyIsOptional()
+    {
+        $this->assertDisplayNotContains('sys:check', 'db.connection.default.initStatements');
+    }
 }

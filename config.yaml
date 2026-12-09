@@ -636,7 +636,6 @@ commands:
         - db.connection.default.password
         - db.connection.default.model
         - db.connection.default.engine
-        - db.connection.default.initStatements
         - db.connection.default.active
         - resource.default_setup.connection
         - x-frame-options
