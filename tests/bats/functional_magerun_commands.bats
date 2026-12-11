@@ -1074,7 +1074,19 @@ teardown() {
 
 @test "Command: dev:module:observer:list" {
   run $BIN "dev:module:observer:list" sales_order_place_after global
+  assert_success
   assert_output --partial "Observer name"
+  assert_output --partial "Disabled"
+}
+
+@test "Command: dev:module:observer:list requires a valid area without prompting" {
+  run $BIN_INTERACTION "dev:module:observer:list" sales_order_place_after < /dev/null
+  assert_failure
+  assert_output --partial "Pass an area: global, adminhtml, frontend"
+
+  run $BIN "dev:module:observer:list" sales_order_place_after fronted
+  assert_failure
+  assert_output --partial "Pass an area: global, adminhtml, frontend"
 }
 
 # ============================================
