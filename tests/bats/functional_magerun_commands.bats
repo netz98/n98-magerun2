@@ -1219,6 +1219,12 @@ teardown() {
   assert_output --partial "PR-21787-magento-magento2.patch"
 }
 
+@test "Command: github:pr --patch --skip-tests 21787" {
+  run $BIN "github:pr" --patch --skip-tests 21787
+  github_platform_outage && return 0
+  assert_output --partial "Skipped test file: app/code/Magento/Quote/Test/Unit/Model/QuoteManagementTest.php"
+}
+
 @test "Command: github:pr --diff 21787" {
   run $BIN "github:pr" --diff 21787
   github_platform_outage && return 0
