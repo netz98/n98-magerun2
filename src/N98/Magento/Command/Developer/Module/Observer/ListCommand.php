@@ -10,7 +10,10 @@ namespace N98\Magento\Command\Developer\Module\Observer;
 
 use Exception;
 use function Laravel\Prompts\select;
+use Magento\Framework\Event\Config\Reader;
 use N98\Magento\Command\AbstractMagentoCommand;
+use N98\Util\Console\Interaction;
+use Symfony\Component\Console\Exception\InvalidArgumentException;
 use Symfony\Component\Console\Helper\TableSeparator;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
@@ -70,21 +73,19 @@ class ListCommand extends AbstractMagentoCommand
      */
     protected function execute(InputInterface $input, OutputInterface $output)
     {
-        $this->detectMagento($output);
-        $this->initMagento();
-
         $area = $input->getArgument('area');
         $eventFilter = $input->getArgument('event');
 
-        if ($area === null || !in_array($area, $this->areas)) {
-            $choices = [];
-            foreach ($this->areas as $key => $area) {
-                $choices[$key + 1] = '<comment>[' . $area . ']</comment> ';
+        if (!in_array($area, $this->areas, true)) {
+            if (!Interaction::isPromptable($input, $output)) {
+                throw new InvalidArgumentException('Pass an area: ' . implode(', ', $this->areas) . '.');
             }
 
-            $areaIndex = select('<question>Please select an area:</question>', $choices);
-            $area = $this->areas[$areaIndex - 1];
+            $area = select('Please select an area:', array_combine($this->areas, $this->areas));
         }
+
+        $this->detectMagento($output);
+        $this->initMagento();
 
         if ($input->getOption('format') === null) {
             $sectionHeader = 'Observers in [' . $area . '] area';
@@ -96,9 +97,11 @@ class ListCommand extends AbstractMagentoCommand
             $this->writeSection($output, $sectionHeader);
         }
 
-        $observerConfig = $this->getObjectManager()
-                            ->get('\Magento\Framework\Event\Config\Reader')
-                            ->read($area);
+        $reader = $this->getObjectManager()->get(Reader::class);
+        $observerConfig = $reader->read('global');
+        if ($area !== 'global') {
+            $observerConfig = array_replace_recursive($observerConfig, $reader->read($area));
+        }
 
         if (true === $input->getOption('sort')) {
             /**
@@ -128,20 +131,22 @@ class ListCommand extends AbstractMagentoCommand
             $isFirstEvent = false;
 
             foreach ($observers as $observerName => $observerData) {
-                if (!isset($observerData['instance'])) {
+                $disabled = !empty($observerData['disabled']);
+                if (!isset($observerData['instance']) && !$disabled) {
                     continue;
                 }
 
                 $table[] = [
                     $eventName,
                     $observerName,
-                    $observerData['instance'] . '::' . $observerData['name'],
+                    $observerData['instance'] ?? '',
+                    $disabled ? 'Yes' : 'No',
                 ];
             }
         }
 
         $this->getHelper('table')
-            ->setHeaders(['Event', 'Observer name', 'Fires'])
+             ->setHeaders(['Event', 'Observer name', 'Fires', 'Disabled'])
             ->setRows($table)
             ->renderByFormat($output, $table, $format);
 
