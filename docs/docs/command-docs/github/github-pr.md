@@ -38,6 +38,8 @@ n98-magerun2.phar github:pr --mage-os <number>
 | `--mage-os`                    | Shortcut option to use the mage-os/mageos-magento2 repository.              |
 | `-d, --patch`                  | Download patch and prepare it for applying                                  |
 | `-a, --apply`                  | Apply patch to current working directory                                    |
+| `--composer`                   | Write one patch per Composer package and register them in composer.json for cweagans/composer-patches |
+| `--patch-dir=PATCH-DIR`        | Directory for the patch files written by `--composer` [default: "patches"]  |
 | `--diff`                       | Raw diff download                                                           |
 | `--json`                       | Show pull request data as json                                              |
 | `--github-token[=GITHUB-TOKEN]`| Github API token to avoid rate limits (can also be set via ENV variable GITHUB_TOKEN) |
@@ -46,6 +48,24 @@ n98-magerun2.phar github:pr --mage-os <number>
 ```sh
 n98-magerun2.phar github:pr --patch <number>
 ```
+
+## Example: Apply a PR with composer-patches
+```sh
+n98-magerun2.phar github:pr --composer <number>
+```
+
+`--composer` splits the pull request into one patch per Composer package, for example `magento/module-catalog` or `magento/framework`. Paths in each patch are relative to the package root, so [cweagans/composer-patches](https://github.com/cweagans/composer-patches) applies them on every `composer install`. The command:
+
+- writes the patches to `patches/PR-<number>-<vendor>-<package>.patch` (change the directory with `--patch-dir`)
+- adds them to `extra.patches` in `composer.json`, or to the patches file when `extra.patches-file` (composer-patches 1) or `extra.composer-patches.patches-file` (composer-patches 2) is set
+- keeps existing patch entries, in both the compact and the expanded format
+- lists files outside a Composer package, such as `dev/tests/` or `setup/`, and leaves them out
+
+Run it in the project root, then run `composer install`. `--composer` cannot be combined with `--apply`.
+
+:::note
+The file is rewritten with 4-space indentation, Composer's default. Inline arrays and objects in `composer.json` are expanded.
+:::
 
 ---
 
