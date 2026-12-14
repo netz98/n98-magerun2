@@ -406,8 +406,12 @@ jobs:
           # Composer >= 2.9 blocks packages with open security advisories by default
           # (audit.block-insecure). Mage-OS 3.x requires predis/predis ^2.0 and every 2.x
           # release is flagged, which makes the resolution of the test project fail.
-          # The created project is a throwaway CI fixture, so allow insecure packages here.
-          composer config --global audit.block-insecure false
+          # The created project is a throwaway CI fixture, so allow insecure packages there.
+          # The setting only exists since Composer 2.9 - older versions never block.
+          COMPOSER_VERSION="$(composer --version | awk '{print $3}')"
+          if [ "$(printf '%s\n2.9\n' "$COMPOSER_VERSION" | sort -V | head -n1)" = "2.9" ]; then
+            composer config --global audit.block-insecure false
+          fi
 
           composer create-project --repository-url="$COMPOSER_REPO_URL" \
             "$PACKAGE_NAME" ./magento "${{ matrix.magento-version }}" --no-interaction --no-progress
