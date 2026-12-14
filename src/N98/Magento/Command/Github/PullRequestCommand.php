@@ -11,6 +11,7 @@ namespace N98\Magento\Command\Github;
 use N98\Magento\Command\AbstractMagentoCommand;
 use N98\Magento\Command\Github\PatchFileContent\Creator as PatchFileContentCreator;
 use N98\Magento\Command\Github\PatchFileContent\PackageSplitter;
+use N98\Magento\Command\Github\PatchFileContent\TestFileFilter;
 use N98\Util\OperatingSystem;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
@@ -47,6 +48,7 @@ class PullRequestCommand extends AbstractMagentoCommand
                 'Write one patch per Composer package and register them in composer.json for cweagans/composer-patches'
             )
             ->addOption('patch-dir', null, InputOption::VALUE_REQUIRED, 'Directory for the patch files written by --composer', 'patches')
+            ->addOption('skip-tests', null, InputOption::VALUE_NONE, 'Remove test files (Test/ and dev/tests/ directories) from the patch')
             ->addOption('diff', null, InputOption::VALUE_NONE, 'Raw diff download')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Show pull request data as json')
             ->addOption(
@@ -151,10 +153,17 @@ class PullRequestCommand extends AbstractMagentoCommand
      */
     protected function patchFile(array $prData, string $replaceVendor, OutputInterface $output, InputInterface $input): string
     {
-        $patchFileContent = PatchFileContentCreator::create(
-            $this->fetchDiffContent($prData['diff_url'], $input),
-            $replaceVendor
-        );
+        $diffContent = $this->fetchDiffContent($prData['diff_url'], $input);
+
+        if ($input->getOption('skip-tests')) {
+            $testFileFilter = new TestFileFilter();
+            $diffContent = $testFileFilter->filter($diffContent);
+            foreach ($testFileFilter->getSkippedFiles() as $skippedFile) {
+                $output->writeln(sprintf('<comment>Skipped test file:</comment> %s', $skippedFile));
+            }
+        }
+
+        $patchFileContent = PatchFileContentCreator::create($diffContent, $replaceVendor);
 
         $filename = sprintf(
             'PR-%d-%s.patch',

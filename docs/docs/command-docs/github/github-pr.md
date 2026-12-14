@@ -40,6 +40,7 @@ n98-magerun2.phar github:pr --mage-os <number>
 | `-a, --apply`                  | Apply patch to current working directory                                    |
 | `--composer`                   | Write one patch per Composer package and register them in composer.json for cweagans/composer-patches |
 | `--patch-dir=PATCH-DIR`        | Directory for the patch files written by `--composer` [default: "patches"]  |
+| `--skip-tests`                 | Remove test files (`Test/` and `dev/tests/` directories) from the patch     |
 | `--diff`                       | Raw diff download                                                           |
 | `--json`                       | Show pull request data as json                                              |
 | `--github-token[=GITHUB-TOKEN]`| Github API token to avoid rate limits (can also be set via ENV variable GITHUB_TOKEN) |
@@ -66,6 +67,13 @@ Run it in the project root, then run `composer install`. `--composer` cannot be 
 :::note
 The file is rewritten with 4-space indentation, Composer's default. Inline arrays and objects in `composer.json` are expanded.
 :::
+
+## Example: Create a patch file without test files
+```sh
+n98-magerun2.phar github:pr --patch --skip-tests <number>
+```
+
+Pull requests usually change tests next to the fix. Test directories are often missing from a Composer installation, so those parts of the patch fail to apply. `--skip-tests` drops every file under a `Test/` directory or `dev/tests/` and lists each skipped file.
 
 ---
 
