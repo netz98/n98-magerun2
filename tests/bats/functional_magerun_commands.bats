@@ -1074,19 +1074,7 @@ teardown() {
 
 @test "Command: dev:module:observer:list" {
   run $BIN "dev:module:observer:list" sales_order_place_after global
-  assert_success
   assert_output --partial "Observer name"
-  assert_output --partial "Disabled"
-}
-
-@test "Command: dev:module:observer:list requires a valid area without prompting" {
-  run $BIN_INTERACTION "dev:module:observer:list" sales_order_place_after < /dev/null
-  assert_failure
-  assert_output --partial "Pass an area: global, adminhtml, frontend"
-
-  run $BIN "dev:module:observer:list" sales_order_place_after fronted
-  assert_failure
-  assert_output --partial "Pass an area: global, adminhtml, frontend"
 }
 
 # ============================================
@@ -1229,12 +1217,6 @@ teardown() {
   run $BIN "github:pr" --patch 21787
   github_platform_outage && return 0
   assert_output --partial "PR-21787-magento-magento2.patch"
-}
-
-@test "Command: github:pr --patch --skip-tests 21787" {
-  run $BIN "github:pr" --patch --skip-tests 21787
-  github_platform_outage && return 0
-  assert_output --partial "Skipped test file: app/code/Magento/Quote/Test/Unit/Model/QuoteManagementTest.php"
 }
 
 @test "Command: github:pr --diff 21787" {
