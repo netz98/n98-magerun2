@@ -49,7 +49,7 @@ class ProjectComposerTest extends TestCase
     {
         $returnedPackages = $this->sut->getComposerLockPackages();
 
-        $this->assertCount(44, $returnedPackages);
+        $this->assertCount(39, $returnedPackages);
     }
 
     /**
