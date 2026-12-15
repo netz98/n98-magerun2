@@ -177,7 +177,7 @@ jobs:
             use-git-repository: false
             git-repository: ""
 
-          - magento-version: 4.1.0
+          - magento-version: 4.2.0
             composer-repository-url: "https://repo.mage-os.org/"
             operating-system: ubuntu-22.04
             php-version: '8.5'
@@ -187,7 +187,7 @@ jobs:
             use-git-repository: false
             git-repository: ""
 
-          - magento-version: 4.1.0
+          - magento-version: 4.2.0
             composer-repository-url: "https://repo.mage-os.org/"
             operating-system: ubuntu-22.04
             php-version: '8.4'
