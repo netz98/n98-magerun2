@@ -2,7 +2,7 @@
 
 namespace N98\Magento\Mcp;
 
-use Mcp\Exception\ToolCallException;
+use Mcp\Server\Exception\ToolCallException;
 use N98\Magento\Application;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Command\Command;

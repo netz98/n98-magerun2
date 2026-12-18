@@ -8,7 +8,7 @@
 
 namespace N98\Magento\Command\Mcp\Server;
 
-use Mcp\Server;
+use Mcp\Server\Server;
 use Mcp\Server\Transport\StdioTransport;
 use N98\Magento\Command\AbstractMagentoCommand;
 use N98\Magento\Command\MagentoCoreProxyCommand;

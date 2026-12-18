@@ -74,10 +74,13 @@ HELP;
             }
         }
 
+        if (count($typesToClean) == 0 || in_array('full_page', $typesToClean, true)) {
+            $eventManager->dispatch('adminhtml_cache_flush_system');
+        }
+
         foreach ($availableTypes as $type) {
             if (count($typesToClean) == 0 || in_array($type, $typesToClean)) {
                 $cacheManager->clean([$type]);
-                $eventManager->dispatch('adminhtml_cache_refresh_type', ['type' => $type]);
                 $output->writeln('<info><comment>' . $type . '</comment> cache cleaned</info>');
             }
         }

@@ -16,6 +16,7 @@ use N98\Magento\Command\System\Check\ProjectComposerTrait;
 use N98\Magento\Command\System\Check\Result;
 use N98\Magento\Command\System\Check\ResultCollection;
 use N98\Magento\Command\System\Check\SimpleCheck;
+use N98\Util\ProjectComposer;
 use Symfony\Component\Console\Command\Command;
 
 class MissingGraphQLPackagesCheck implements SimpleCheck, CommandAware, CommandConfigAware
@@ -54,9 +55,11 @@ class MissingGraphQLPackagesCheck implements SimpleCheck, CommandAware, CommandC
 
         $requiredGraphQlPackages = $this->commandConfig['hyva']['installation-required-graphql-packages'];
 
+        $installedPackageNames = ProjectComposer::getInstalledPackageNames($projectComposerPackages);
+
         $missingPackages = [];
         foreach ($requiredGraphQlPackages as $packageToCheck) {
-            $isInstalled = isset($projectComposerPackages[$packageToCheck]);
+            $isInstalled = isset($installedPackageNames[$packageToCheck]);
 
             if (!$isInstalled) {
                 $missingPackages[] = $packageToCheck;

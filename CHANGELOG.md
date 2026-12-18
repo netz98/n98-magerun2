@@ -1,6 +1,26 @@
 RECENT CHANGES
 ==============
 
+10.3.0 (2026-12-18)
+-------------------
+
+- Add: `dev:log` toggles development logging globally or for a store view. Use `--on` or `--off` to set the value explicitly (#74, #2226)
+- Add: `github:pr --composer` splits a pull request into per-package patches and registers them with `cweagans/composer-patches`. Use `--patch-dir` to choose the output directory (#2240)
+- Add: `github:pr --skip-tests` excludes files under `Test/` and `dev/tests/` from patches and lists the skipped files (#2239)
+- Fix: `github:pr` retries transient diff download failures and rejects empty or invalid responses before writing patches
+- Fix: `dev:module:observer:list` applies area overrides to global observers, shows the observer class and disabled status, and requires a valid area in non-interactive mode (#2238)
+- Fix: `cache:clean` and `cache:flush` only trigger a full page cache flush or Varnish purge when no cache type is specified or `full_page` is selected (#2225)
+- Fix: `sys:info` and the Hyvä GraphQL package check in `sys:check` recognize packages listed in Composer's `replace` declarations, including Magento packages replaced by Mage-OS (#2234)
+- Fix: `sys:check` no longer requires `db.connection.default.initStatements` in `env.php` (#2235)
+- Fix: use the MCP SDK 0.10 namespaces for the server and tool call exceptions (#2218)
+- Security: update Laminas Filter to 2.42.1 and Symfony Validator to 6.4.53 to address archive symlink extraction and image validation advisories
+- Security: address 17 Dependabot alerts in documentation dependencies. Building the docs now requires Node.js 20.19+ on the 20.x line or 22.12+ on newer lines
+- Docs: document `dev:log`, the new `github:pr` options, and full page cache behavior
+- Test: cover cache events, logging, patch generation, and system checks; update MCP tests and refresh the Composer test fixture (#2221)
+- CI: test Mage-OS 4.2.0 on PHP 8.4 and 8.5 and disable advisory blocking for platform test installations only on Composer 2.9 and newer
+- Build: update `mcp/sdk` to 0.10.0, `laravel/prompts` to 0.3.29, PHPStan to 2.4.0, PHP-CS-Fixer to 3.95.33, and CaptainHook to 5.29.3
+- Build: update documentation dependencies including DOMPurify, `cross-spawn`, `http-proxy-middleware`, Terser, `webpack-dev-middleware`, and `ws`
+
 10.2.0 (2026-12-02)
 ------------------
 

@@ -10,6 +10,8 @@ namespace N98\Magento\Command\Github;
 
 use N98\Magento\Command\AbstractMagentoCommand;
 use N98\Magento\Command\Github\PatchFileContent\Creator as PatchFileContentCreator;
+use N98\Magento\Command\Github\PatchFileContent\PackageSplitter;
+use N98\Magento\Command\Github\PatchFileContent\TestFileFilter;
 use N98\Util\OperatingSystem;
 use RuntimeException;
 use Symfony\Component\Console\Command\Command;
@@ -23,7 +25,7 @@ use WpOrg\Requests\Response;
 
 class PullRequestCommand extends AbstractMagentoCommand
 {
-    private string $diffContent = '';
+    private const MAX_DIFF_RETRIES = 3;
 
     private string $repository = '';
 
@@ -39,6 +41,14 @@ class PullRequestCommand extends AbstractMagentoCommand
             ->addOption('mage-os', null, InputOption::VALUE_NONE, 'Shortcut option to use the mage-os/mageos-magento2 repository.')
             ->addOption('patch', 'd', InputOption::VALUE_NONE, 'Download patch and prepare it for applying')
             ->addOption('apply', 'a', InputOption::VALUE_NONE, 'Apply patch to current working directory')
+            ->addOption(
+                'composer',
+                null,
+                InputOption::VALUE_NONE,
+                'Write one patch per Composer package and register them in composer.json for cweagans/composer-patches'
+            )
+            ->addOption('patch-dir', null, InputOption::VALUE_REQUIRED, 'Directory for the patch files written by --composer', 'patches')
+            ->addOption('skip-tests', null, InputOption::VALUE_NONE, 'Remove test files (Test/ and dev/tests/ directories) from the patch')
             ->addOption('diff', null, InputOption::VALUE_NONE, 'Raw diff download')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Show pull request data as json')
             ->addOption(
@@ -52,7 +62,6 @@ class PullRequestCommand extends AbstractMagentoCommand
 
     protected function execute(InputInterface $input, OutputInterface $output)
     {
-        $this->diffContent = '';
         $this->repository = $input->getOption('repository');
         if ($input->getOption('mage-os')) {
             $this->repository = 'mage-os/mageos-magento2';
@@ -88,12 +97,19 @@ class PullRequestCommand extends AbstractMagentoCommand
         // Show infos as fallback
         $table->render();
 
-        if ($input->getOption('patch')) {
-            $replaceVendor = 'magento';
-            if ($input->getOption('mage-os')) {
-                $replaceVendor = 'mage-os';
+        $replaceVendor = $input->getOption('mage-os') ? 'mage-os' : 'magento';
+
+        if ($input->getOption('composer')) {
+            if ($input->getOption('apply')) {
+                $output->writeln('<error>--composer cannot be combined with --apply; run composer install to apply the patches</error>');
+
+                return Command::FAILURE;
             }
 
+            return $this->composerPatches($prData, $replaceVendor, $output, $input);
+        }
+
+        if ($input->getOption('patch')) {
             $patchFilename = $this->patchFile($prData, $replaceVendor, $output, $input);
 
             if ($input->getOption('apply')) {
@@ -104,6 +120,7 @@ class PullRequestCommand extends AbstractMagentoCommand
         if (!$input->getOption('patch') && !$input->getOption('diff')) {
             $output->writeln('Use <comment>--patch</comment> to download the patch as ready to apply patch file');
             $output->writeln('Use <comment>--patch --apply</comment> to download the patch and directly apply it');
+            $output->writeln('Use <comment>--composer</comment> to write one patch per Composer package and register them in composer.json');
             $output->writeln('Use <comment>--diff</comment> to see the raw diff');
         }
 
@@ -117,13 +134,54 @@ class PullRequestCommand extends AbstractMagentoCommand
      */
     protected function fetchDiffContent(string $diffUrl, InputInterface $input): string
     {
-        if ($this->diffContent === '') {
-            $headers = $this->getGithubApiHeaders($input);
-            $response = Requests::get($diffUrl, $headers, ['verify' => true]);
-            $this->diffContent = $response->body;
+        $headers = $this->getGithubApiHeaders($input);
+        for ($attempt = 0; ; $attempt++) {
+            $delay = 2 ** $attempt;
+            try {
+                $response = $this->requestDiff($diffUrl, $headers);
+                $status = $response->status_code;
+                if ($status === 200) {
+                    // GitHub can return an error page instead of the requested diff.
+                    if (preg_match('~\Adiff --git "?a/[^\r\n]+ "?b/[^\r\n]+\r?\n[^\r\n]+~', $response->body)) {
+                        return $response->body;
+                    }
+                    $error = new RuntimeException('GitHub returned an empty or invalid pull request diff (HTTP 200).');
+                } else {
+                    $error = new RuntimeException(sprintf('Could not download GitHub pull request diff (HTTP %d).', $status));
+                    if (!in_array($status, [408, 429, 500, 502, 503, 504], true)) {
+                        throw $error;
+                    }
+                    $delay = max($delay, $this->retryAfterSeconds($response));
+                }
+            } catch (\WpOrg\Requests\Exception $e) {
+                $error = new RuntimeException('Network error downloading GitHub pull request diff.', 0, $e);
+            }
+
+            if ($attempt >= self::MAX_DIFF_RETRIES || $delay > 10) {
+                throw $error;
+            }
+            $this->waitForDiffRetry($delay);
+        }
+    }
+
+    private function retryAfterSeconds(Response $response): int
+    {
+        $value = $response->headers['Retry-After'] ?? null;
+        if ($value === null) {
+            return 0;
         }
 
-        return $this->diffContent;
+        return is_numeric($value) ? (int) $value : max(0, strtotime($value) - time());
+    }
+
+    protected function requestDiff(string $url, array $headers): Response
+    {
+        return Requests::get($url, $headers, ['verify' => true]);
+    }
+
+    protected function waitForDiffRetry(int $seconds): void
+    {
+        sleep($seconds);
     }
 
     /**
@@ -135,10 +193,17 @@ class PullRequestCommand extends AbstractMagentoCommand
      */
     protected function patchFile(array $prData, string $replaceVendor, OutputInterface $output, InputInterface $input): string
     {
-        $patchFileContent = PatchFileContentCreator::create(
-            $this->fetchDiffContent($prData['diff_url'], $input),
-            $replaceVendor
-        );
+        $diffContent = $this->fetchDiffContent($prData['diff_url'], $input);
+
+        if ($input->getOption('skip-tests')) {
+            $testFileFilter = new TestFileFilter();
+            $diffContent = $testFileFilter->filter($diffContent);
+            foreach ($testFileFilter->getSkippedFiles() as $skippedFile) {
+                $output->writeln(sprintf('<comment>Skipped test file:</comment> %s', $skippedFile));
+            }
+        }
+
+        $patchFileContent = PatchFileContentCreator::create($diffContent, $replaceVendor);
 
         $filename = sprintf(
             'PR-%d-%s.patch',
@@ -154,6 +219,57 @@ class PullRequestCommand extends AbstractMagentoCommand
         $output->writeln(sprintf('<info>Patch file created:</info> <comment>%s</comment>', $filename));
 
         return $filename;
+    }
+
+    protected function composerPatches(array $prData, string $replaceVendor, OutputInterface $output, InputInterface $input): int
+    {
+        $projectDir = OperatingSystem::getCwd();
+        $composerJsonPath = $projectDir . '/composer.json';
+        if (!is_file($composerJsonPath)) {
+            $output->writeln(sprintf('<error>No composer.json found in %s</error>', $projectDir));
+
+            return Command::FAILURE;
+        }
+
+        $splitter = new PackageSplitter();
+        $packagePatches = $splitter->split($this->fetchDiffContent($prData['diff_url'], $input), $replaceVendor);
+        foreach ($splitter->getSkippedFiles() as $skippedFile) {
+            $output->writeln(sprintf('<comment>Skipped file outside a Composer package:</comment> %s', $skippedFile));
+        }
+
+        if ($packagePatches === []) {
+            $output->writeln('<error>The pull request changes no file inside a Composer package</error>');
+
+            return Command::FAILURE;
+        }
+
+        $patchDir = rtrim((string) $input->getOption('patch-dir'), '/');
+        if (!is_dir($projectDir . '/' . $patchDir) && !mkdir($projectDir . '/' . $patchDir, 0777, true)) {
+            throw new RuntimeException(sprintf('Could not create directory %s', $patchDir));
+        }
+
+        $description = sprintf('%s#%d: %s', $prData['base']['repo']['full_name'], $prData['number'], $prData['title']);
+        $config = [];
+        foreach ($packagePatches as $package => $patchContent) {
+            $patchPath = sprintf('%s/PR-%d-%s.patch', $patchDir, $prData['number'], str_replace('/', '-', $package));
+            if (file_put_contents($projectDir . '/' . $patchPath, $patchContent) === false) {
+                throw new RuntimeException(sprintf('Could not write patch file %s', $patchPath));
+            }
+            $output->writeln(sprintf('<info>Patch file created:</info> <comment>%s</comment> (%s)', $patchPath, $package));
+            $config[$package] = [$description => $patchPath];
+        }
+
+        $composerPatchesConfig = new ComposerPatchesConfig($composerJsonPath);
+        $configFile = $composerPatchesConfig->addPatches($config);
+        $output->writeln(sprintf('<info>Patches registered in</info> <comment>%s</comment>', basename($configFile)));
+
+        if (!$composerPatchesConfig->hasComposerPatchesPlugin()) {
+            $output->writeln('<warning>cweagans/composer-patches is not required in composer.json. Run: composer require cweagans/composer-patches</warning>');
+        }
+
+        $output->writeln('Run <comment>composer install</comment> to apply the patches.');
+
+        return Command::SUCCESS;
     }
 
     protected function getPullRequestInfoByApi(InputInterface $input, OutputInterface $output, int $maxRetries = 5, int $baseDelaySeconds = 2): Response
@@ -221,7 +337,7 @@ class PullRequestCommand extends AbstractMagentoCommand
                     );
                 }
                 $waitTime = $baseDelaySeconds * (2 ** ($retryCount - 1));
-                $this->output->writeln(
+                $output->writeln(
                     sprintf('<warning>Network error during GitHub API request. Retrying in %d seconds...</warning>', $waitTime)
                 );
                 sleep($waitTime);

@@ -44,9 +44,11 @@ class FlushCommand extends AbstractModifierCommand
 
         /* @var $eventManager \Magento\Framework\Event\ManagerInterface */
         $eventManager = $this->getObjectManager()->get('Magento\Framework\Event\ManagerInterface');
-        $eventManager->dispatch('adminhtml_cache_flush_all');
-
         $typesToClean = $input->getArgument('type');
+
+        if (count($typesToClean) == 0 || in_array('full_page', $typesToClean, true)) {
+            $eventManager->dispatch('adminhtml_cache_flush_all');
+        }
 
         $availableTypes = $cacheManager->getAvailableTypes();
         foreach ($availableTypes as $cacheType) {
