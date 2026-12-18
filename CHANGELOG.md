@@ -7,6 +7,7 @@ RECENT CHANGES
 - Add: `dev:log` toggles development logging globally or for a store view. Use `--on` or `--off` to set the value explicitly (#74, #2226)
 - Add: `github:pr --composer` splits a pull request into per-package patches and registers them with `cweagans/composer-patches`. Use `--patch-dir` to choose the output directory (#2240)
 - Add: `github:pr --skip-tests` excludes files under `Test/` and `dev/tests/` from patches and lists the skipped files (#2239)
+- Fix: `github:pr` retries transient diff download failures and rejects empty or invalid responses before writing patches
 - Fix: `dev:module:observer:list` applies area overrides to global observers, shows the observer class and disabled status, and requires a valid area in non-interactive mode (#2238)
 - Fix: `cache:clean` and `cache:flush` only trigger a full page cache flush or Varnish purge when no cache type is specified or `full_page` is selected (#2225)
 - Fix: `sys:info` and the Hyvä GraphQL package check in `sys:check` recognize packages listed in Composer's `replace` declarations, including Magento packages replaced by Mage-OS (#2234)

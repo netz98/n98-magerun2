@@ -25,7 +25,7 @@ use WpOrg\Requests\Response;
 
 class PullRequestCommand extends AbstractMagentoCommand
 {
-    private string $diffContent = '';
+    private const MAX_DIFF_RETRIES = 3;
 
     private string $repository = '';
 
@@ -62,7 +62,6 @@ class PullRequestCommand extends AbstractMagentoCommand
 
     protected function execute(InputInterface $input, OutputInterface $output)
     {
-        $this->diffContent = '';
         $this->repository = $input->getOption('repository');
         if ($input->getOption('mage-os')) {
             $this->repository = 'mage-os/mageos-magento2';
@@ -135,13 +134,54 @@ class PullRequestCommand extends AbstractMagentoCommand
      */
     protected function fetchDiffContent(string $diffUrl, InputInterface $input): string
     {
-        if ($this->diffContent === '') {
-            $headers = $this->getGithubApiHeaders($input);
-            $response = Requests::get($diffUrl, $headers, ['verify' => true]);
-            $this->diffContent = $response->body;
+        $headers = $this->getGithubApiHeaders($input);
+        for ($attempt = 0; ; $attempt++) {
+            $delay = 2 ** $attempt;
+            try {
+                $response = $this->requestDiff($diffUrl, $headers);
+                $status = $response->status_code;
+                if ($status === 200) {
+                    // GitHub can return an error page instead of the requested diff.
+                    if (preg_match('~\Adiff --git "?a/[^\r\n]+ "?b/[^\r\n]+\r?\n[^\r\n]+~', $response->body)) {
+                        return $response->body;
+                    }
+                    $error = new RuntimeException('GitHub returned an empty or invalid pull request diff (HTTP 200).');
+                } else {
+                    $error = new RuntimeException(sprintf('Could not download GitHub pull request diff (HTTP %d).', $status));
+                    if (!in_array($status, [408, 429, 500, 502, 503, 504], true)) {
+                        throw $error;
+                    }
+                    $delay = max($delay, $this->retryAfterSeconds($response));
+                }
+            } catch (\WpOrg\Requests\Exception $e) {
+                $error = new RuntimeException('Network error downloading GitHub pull request diff.', 0, $e);
+            }
+
+            if ($attempt >= self::MAX_DIFF_RETRIES || $delay > 10) {
+                throw $error;
+            }
+            $this->waitForDiffRetry($delay);
+        }
+    }
+
+    private function retryAfterSeconds(Response $response): int
+    {
+        $value = $response->headers['Retry-After'] ?? null;
+        if ($value === null) {
+            return 0;
         }
 
-        return $this->diffContent;
+        return is_numeric($value) ? (int) $value : max(0, strtotime($value) - time());
+    }
+
+    protected function requestDiff(string $url, array $headers): Response
+    {
+        return Requests::get($url, $headers, ['verify' => true]);
+    }
+
+    protected function waitForDiffRetry(int $seconds): void
+    {
+        sleep($seconds);
     }
 
     /**
@@ -297,7 +337,7 @@ class PullRequestCommand extends AbstractMagentoCommand
                     );
                 }
                 $waitTime = $baseDelaySeconds * (2 ** ($retryCount - 1));
-                $this->output->writeln(
+                $output->writeln(
                     sprintf('<warning>Network error during GitHub API request. Retrying in %d seconds...</warning>', $waitTime)
                 );
                 sleep($waitTime);
