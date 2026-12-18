@@ -69,20 +69,30 @@ jobs:
             base64 --decode > n98-magerun2.phar.sig
 
       - name: Import GPG key
+        id: gpg
         uses: crazy-max/ghaction-import-gpg@v7
         with:
           gpg_private_key: ${{secrets.GPG_PRIVATE_KEY}}
           passphrase: ${{secrets.GPG_PASSPHRASE}}
           trust_level: 5
 
-      - name: GPG sign phar file (detached)
+      - name: Show GPG primary key and subkey expiration dates
+        env:
+          GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
         run: |
-          echo "${{secrets.GPG_PASSPHRASE}}" | \
+          gpg --batch --list-keys --with-subkey-fingerprint \
+            --list-options show-unusable-subkeys "$GPG_FINGERPRINT"
+
+      - name: GPG sign phar file (detached)
+        env:
+          GPG_FINGERPRINT: ${{ steps.gpg.outputs.fingerprint }}
+          GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
+        run: |
+          printf '%s\n' "$GPG_PASSPHRASE" | \
             gpg --batch --yes --pinentry-mode loopback \
+            --local-user "$GPG_FINGERPRINT" \
             --passphrase-fd 0 --detach-sign -a \
             -o n98-magerun2.phar.asc n98-magerun2.phar
-        env:
-          GPG_TTY: $(tty)
 
       - name: GPG verify phar file
         run: |-
