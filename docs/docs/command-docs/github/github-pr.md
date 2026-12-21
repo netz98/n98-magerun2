@@ -40,6 +40,7 @@ n98-magerun2.phar github:pr --mage-os <number>
 | `-a, --apply`                  | Apply patch to current working directory                                    |
 | `--composer`                   | Write one patch per Composer package and register them in composer.json for cweagans/composer-patches |
 | `--patch-dir=PATCH-DIR`        | Directory for the patch files written by `--composer` [default: "patches"]  |
+| `--package=PACKAGE`            | Composer package that `--composer` patches for a repository outside the Magento monorepo [default: name in the repository's `composer.json`] |
 | `--skip-tests`                 | Remove test files (`Test/` and `dev/tests/` directories) from the patch     |
 | `--diff`                       | Raw diff download                                                           |
 | `--json`                       | Show pull request data as json                                              |
@@ -63,6 +64,21 @@ n98-magerun2.phar github:pr --composer <number>
 - lists files outside a Composer package, such as `dev/tests/` or `setup/`, and leaves them out
 
 Run it in the project root, then run `composer install`. `--composer` cannot be combined with `--apply`.
+
+## Example: Apply a PR from a module repository
+```sh
+n98-magerun2.phar github:pr --composer --repository postnl/postnl-magento2 <number>
+```
+
+A third party module is usually its own repository, with the files at the package root. For any repository other than `magento/magento2` and `mage-os/mageos-magento2`, `--composer` reads the package name from the repository's `composer.json` at the pull request's base commit and writes the whole diff as one patch for that package, for example `patches/PR-<number>-tig-postnl-magento2.patch`. A fork of the Magento or Mage-OS monorepo (package name `*/magento2ce`) is still split per package.
+
+Set the package with `--package` when the repository has no `composer.json` at its root, or when you install the module under a different name:
+
+```sh
+n98-magerun2.phar github:pr --composer --repository acme/magento2-module --package acme/module-example <number>
+```
+
+`--skip-tests` works with `--composer` as well.
 
 :::note
 The file is rewritten with 4-space indentation, Composer's default. Inline arrays and objects in `composer.json` are expanded.

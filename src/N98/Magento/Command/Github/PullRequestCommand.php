@@ -27,6 +27,10 @@ class PullRequestCommand extends AbstractMagentoCommand
 {
     private const MAX_DIFF_RETRIES = 3;
 
+    private const MONOREPOSITORIES = ['magento/magento2', 'mage-os/mageos-magento2'];
+
+    private const PACKAGE_NAME_PATTERN = '#^[a-z0-9]([_.-]?[a-z0-9]+)*/[a-z0-9](([_.]|-{1,2})?[a-z0-9]+)*$#';
+
     private string $repository = '';
 
     protected function configure()
@@ -48,6 +52,12 @@ class PullRequestCommand extends AbstractMagentoCommand
                 'Write one patch per Composer package and register them in composer.json for cweagans/composer-patches'
             )
             ->addOption('patch-dir', null, InputOption::VALUE_REQUIRED, 'Directory for the patch files written by --composer', 'patches')
+            ->addOption(
+                'package',
+                null,
+                InputOption::VALUE_REQUIRED,
+                'Composer package that --composer patches for a repository outside the Magento monorepo [default: name in the repository\'s composer.json]'
+            )
             ->addOption('skip-tests', null, InputOption::VALUE_NONE, 'Remove test files (Test/ and dev/tests/ directories) from the patch')
             ->addOption('diff', null, InputOption::VALUE_NONE, 'Raw diff download')
             ->addOption('json', null, InputOption::VALUE_NONE, 'Show pull request data as json')
@@ -193,15 +203,7 @@ class PullRequestCommand extends AbstractMagentoCommand
      */
     protected function patchFile(array $prData, string $replaceVendor, OutputInterface $output, InputInterface $input): string
     {
-        $diffContent = $this->fetchDiffContent($prData['diff_url'], $input);
-
-        if ($input->getOption('skip-tests')) {
-            $testFileFilter = new TestFileFilter();
-            $diffContent = $testFileFilter->filter($diffContent);
-            foreach ($testFileFilter->getSkippedFiles() as $skippedFile) {
-                $output->writeln(sprintf('<comment>Skipped test file:</comment> %s', $skippedFile));
-            }
-        }
+        $diffContent = $this->fetchFilteredDiffContent($prData['diff_url'], $input, $output);
 
         $patchFileContent = PatchFileContentCreator::create($diffContent, $replaceVendor);
 
@@ -231,10 +233,18 @@ class PullRequestCommand extends AbstractMagentoCommand
             return Command::FAILURE;
         }
 
-        $splitter = new PackageSplitter();
-        $packagePatches = $splitter->split($this->fetchDiffContent($prData['diff_url'], $input), $replaceVendor);
-        foreach ($splitter->getSkippedFiles() as $skippedFile) {
-            $output->writeln(sprintf('<comment>Skipped file outside a Composer package:</comment> %s', $skippedFile));
+        $package = $this->resolveRepositoryPackage($prData, $input);
+        $diffContent = $this->fetchFilteredDiffContent($prData['diff_url'], $input, $output);
+
+        if ($package !== null) {
+            // A module repository is the package itself, so its paths are already relative to the package root.
+            $packagePatches = [$package => $diffContent];
+        } else {
+            $splitter = new PackageSplitter();
+            $packagePatches = $splitter->split($diffContent, $replaceVendor);
+            foreach ($splitter->getSkippedFiles() as $skippedFile) {
+                $output->writeln(sprintf('<comment>Skipped file outside a Composer package:</comment> %s', $skippedFile));
+            }
         }
 
         if ($packagePatches === []) {
@@ -270,6 +280,73 @@ class PullRequestCommand extends AbstractMagentoCommand
         $output->writeln('Run <comment>composer install</comment> to apply the patches.');
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * Downloads the pull request diff and removes test files when --skip-tests is set.
+     *
+     * @param string $diffUrl
+     * @param InputInterface $input
+     * @param OutputInterface $output
+     * @return string
+     */
+    private function fetchFilteredDiffContent(string $diffUrl, InputInterface $input, OutputInterface $output): string
+    {
+        $diffContent = $this->fetchDiffContent($diffUrl, $input);
+        if (!$input->getOption('skip-tests')) {
+            return $diffContent;
+        }
+
+        $testFileFilter = new TestFileFilter();
+        $diffContent = $testFileFilter->filter($diffContent);
+        foreach ($testFileFilter->getSkippedFiles() as $skippedFile) {
+            $output->writeln(sprintf('<comment>Skipped test file:</comment> %s', $skippedFile));
+        }
+
+        return $diffContent;
+    }
+
+    /**
+     * Finds the Composer package a pull request outside the Magento monorepo belongs to.
+     *
+     * @param array $prData
+     * @param InputInterface $input
+     * @return string|null package name, or null when the diff must be split per Magento package
+     */
+    private function resolveRepositoryPackage(array $prData, InputInterface $input): ?string
+    {
+        $package = $input->getOption('package');
+        if ($package !== null) {
+            if (!preg_match(self::PACKAGE_NAME_PATTERN, $package)) {
+                throw new RuntimeException(sprintf('"%s" is not a valid Composer package name', $package));
+            }
+
+            return $package;
+        }
+
+        $repository = $prData['base']['repo']['full_name'];
+        if (in_array(strtolower($repository), self::MONOREPOSITORIES, true)) {
+            return null;
+        }
+
+        $url = sprintf('https://api.github.com/repos/%s/contents/composer.json?ref=%s', $repository, $prData['base']['sha']);
+        $headers = $this->getGithubApiHeaders($input) + ['Accept' => 'application/vnd.github.raw+json'];
+        $response = $this->requestComposerJson($url, $headers);
+        $name = $response->status_code === 200 ? (json_decode($response->body, true)['name'] ?? null) : null;
+
+        if (!is_string($name) || !preg_match(self::PACKAGE_NAME_PATTERN, $name)) {
+            throw new RuntimeException(
+                sprintf('Could not read the Composer package name from composer.json in %s. Set it with --package.', $repository)
+            );
+        }
+
+        // Forks of the Magento and Mage-OS monorepos keep the monorepo layout.
+        return str_ends_with($name, '/magento2ce') ? null : $name;
+    }
+
+    protected function requestComposerJson(string $url, array $headers): Response
+    {
+        return Requests::get($url, $headers, ['verify' => true]);
     }
 
     protected function getPullRequestInfoByApi(InputInterface $input, OutputInterface $output, int $maxRetries = 5, int $baseDelaySeconds = 2): Response

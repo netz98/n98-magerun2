@@ -21,6 +21,12 @@ class PullRequestCommandTest extends TestCase
 {
     private const DIFF = "diff --git a/src/A.php b/src/A.php\nold mode 100644\nnew mode 100755\n";
 
+    private const MODULE_DIFF = "diff --git a/Service/Handler.php b/Service/Handler.php\nold mode 100644\nnew mode 100755\n";
+
+    private const MODULE_TEST_DIFF = "diff --git a/Test/Unit/HandlerTest.php b/Test/Unit/HandlerTest.php\nold mode 100644\nnew mode 100755\n";
+
+    private const MAGENTO_DIFF = "diff --git a/app/code/Magento/Catalog/Model/A.php b/app/code/Magento/Catalog/Model/A.php\nold mode 100644\nnew mode 100755\n";
+
     private string $cwd;
     private string $dir;
 
@@ -35,6 +41,10 @@ class PullRequestCommandTest extends TestCase
     protected function tearDown(): void
     {
         chdir($this->cwd);
+        array_map('unlink', glob($this->dir . '/patches/*') ?: []);
+        if (is_dir($this->dir . '/patches')) {
+            rmdir($this->dir . '/patches');
+        }
         array_map('unlink', glob($this->dir . '/*'));
         rmdir($this->dir);
     }
@@ -83,6 +93,103 @@ class PullRequestCommandTest extends TestCase
         self::assertSame('', $output->fetch());
     }
 
+    public function testComposerPatchForModuleRepositoryUsesItsComposerName(): void
+    {
+        $command = new TestPullRequestCommand();
+        $command->composerJson = $this->response(200, '{"name": "tig/postnl-magento2"}');
+        $command->responses = [$this->response(200, self::MODULE_DIFF)];
+        $output = new BufferedOutput();
+
+        self::assertSame(0, $command->writeComposerPatches($output, 'postnl/postnl-magento2'));
+
+        self::assertSame(
+            ['https://api.github.com/repos/postnl/postnl-magento2/contents/composer.json?ref=abc123'],
+            $command->composerJsonUrls
+        );
+        self::assertSame(self::MODULE_DIFF, file_get_contents('patches/PR-1-tig-postnl-magento2.patch'));
+        self::assertSame(
+            ['tig/postnl-magento2' => ['postnl/postnl-magento2#1: Fix it' => 'patches/PR-1-tig-postnl-magento2.patch']],
+            json_decode(file_get_contents('composer.json'), true)['extra']['patches']
+        );
+    }
+
+    public function testComposerPatchUsesPackageOptionWithoutLookup(): void
+    {
+        $command = new TestPullRequestCommand();
+        $command->responses = [$this->response(200, self::MODULE_DIFF)];
+        $output = new BufferedOutput();
+
+        self::assertSame(0, $command->writeComposerPatches($output, 'postnl/postnl-magento2', ['--package' => 'acme/module-postnl']));
+
+        self::assertSame([], $command->composerJsonUrls);
+        self::assertSame(self::MODULE_DIFF, file_get_contents('patches/PR-1-acme-module-postnl.patch'));
+    }
+
+    public function testComposerPatchForModuleRepositorySkipsTests(): void
+    {
+        $command = new TestPullRequestCommand();
+        $command->composerJson = $this->response(200, '{"name": "tig/postnl-magento2"}');
+        $command->responses = [$this->response(200, self::MODULE_DIFF . self::MODULE_TEST_DIFF)];
+        $output = new BufferedOutput();
+
+        $command->writeComposerPatches($output, 'postnl/postnl-magento2', ['--skip-tests' => true]);
+
+        self::assertSame(self::MODULE_DIFF, file_get_contents('patches/PR-1-tig-postnl-magento2.patch'));
+        self::assertStringContainsString('Skipped test file: Test/Unit/HandlerTest.php', $output->fetch());
+    }
+
+    /**
+     * @dataProvider unreadableComposerJson
+     */
+    public function testComposerPatchFailsWithoutPackageName(int $status, string $body): void
+    {
+        $command = new TestPullRequestCommand();
+        $command->composerJson = $this->response($status, $body);
+        $command->responses = [$this->response(200, self::MODULE_DIFF)];
+
+        try {
+            $command->writeComposerPatches(new BufferedOutput(), 'acme/module');
+            self::fail('Expected a missing package name to fail');
+        } catch (RuntimeException $e) {
+            self::assertStringContainsString('Set it with --package', $e->getMessage());
+        }
+        self::assertDirectoryDoesNotExist('patches');
+        self::assertCount(1, $command->responses, 'The diff must not be downloaded');
+    }
+
+    public static function unreadableComposerJson(): array
+    {
+        return [
+            'no composer.json' => [404, '{"message": "Not Found"}'],
+            'no name' => [200, '{"type": "magento2-module"}'],
+            'invalid name' => [200, '{"name": "Not A Package"}'],
+        ];
+    }
+
+    public function testComposerPatchForMagentoForkKeepsSplittingPerPackage(): void
+    {
+        $command = new TestPullRequestCommand();
+        $command->composerJson = $this->response(200, '{"name": "magento/magento2ce"}');
+        $command->responses = [$this->response(200, self::MAGENTO_DIFF)];
+        $output = new BufferedOutput();
+
+        self::assertSame(0, $command->writeComposerPatches($output, 'acme/magento2'));
+
+        self::assertFileExists('patches/PR-1-magento-module-catalog.patch');
+    }
+
+    public function testComposerPatchForMagentoRepositoryNeedsNoLookup(): void
+    {
+        $command = new TestPullRequestCommand();
+        $command->responses = [$this->response(200, self::MAGENTO_DIFF)];
+        $output = new BufferedOutput();
+
+        self::assertSame(0, $command->writeComposerPatches($output, 'magento/magento2'));
+
+        self::assertSame([], $command->composerJsonUrls);
+        self::assertFileExists('patches/PR-1-magento-module-catalog.patch');
+    }
+
     public static function invalidDownloads(): array
     {
         return [
@@ -109,6 +216,29 @@ class TestPullRequestCommand extends PullRequestCommand
 {
     public array $responses = [];
     public array $delays = [];
+    public ?Response $composerJson = null;
+    public array $composerJsonUrls = [];
+
+    public function writeComposerPatches(BufferedOutput $output, string $repository, array $options = []): int
+    {
+        file_put_contents('composer.json', '{}');
+        $input = new ArrayInput(['number' => 1] + $options, $this->getDefinition());
+        $pr = [
+            'number' => 1,
+            'title' => 'Fix it',
+            'diff_url' => 'https://example.org/1.diff',
+            'base' => ['sha' => 'abc123', 'repo' => ['full_name' => $repository]],
+        ];
+
+        return $this->composerPatches($pr, 'magento', $output, $input);
+    }
+
+    protected function requestComposerJson(string $url, array $headers): Response
+    {
+        $this->composerJsonUrls[] = $url;
+
+        return $this->composerJson;
+    }
 
     public function writePatch(BufferedOutput $output): string
     {
