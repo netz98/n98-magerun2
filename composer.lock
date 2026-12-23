@@ -1718,16 +1718,16 @@
         },
         {
             "name": "rmccue/requests",
-            "version": "v2.0.21",
+            "version": "v2.0.22",
             "source": {
                 "type": "git",
                 "url": "https://github.com/WordPress/Requests.git",
-                "reference": "81c4078c227a2edf154862d1486bb59281da1e03"
+                "reference": "03e47067494efc7316ea29f24f814b8d8a181a91"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/WordPress/Requests/zipball/81c4078c227a2edf154862d1486bb59281da1e03",
-                "reference": "81c4078c227a2edf154862d1486bb59281da1e03",
+                "url": "https://api.github.com/repos/WordPress/Requests/zipball/03e47067494efc7316ea29f24f814b8d8a181a91",
+                "reference": "03e47067494efc7316ea29f24f814b8d8a181a91",
                 "shasum": ""
             },
             "require": {
@@ -1798,7 +1798,7 @@
                 "issues": "https://github.com/WordPress/Requests/issues",
                 "source": "https://github.com/WordPress/Requests"
             },
-            "time": "2026-10-20T19:26:33+00:00"
+            "time": "2026-12-20T20:15:24+00:00"
         },
         {
             "name": "symfony/console",
